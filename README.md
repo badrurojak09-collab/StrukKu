@@ -1,0 +1,40 @@
+# Struk Toko
+
+Aplikasi Android untuk membuat dan mencetak struk toko sendiri ke printer thermal
+Bluetooth 58 mm (misalnya PP8001).
+
+## Isi aplikasi
+
+- Nama toko, alamat, telepon, dan catatan bawah struk diisi manual.
+- Nomor transaksi dan nama kasir diisi manual.
+- Barang: nama, jumlah, dan harga satuan bisa ditambah dan dihapus.
+- Total, uang dibayar, dan kembalian dihitung otomatis.
+- Waktu cetak diambil otomatis dari jam HP.
+- Pratinjau struk di layar sama dengan hasil cetak (32 karakter per baris).
+- Data toko dan pilihan printer disimpan di HP, jadi tidak perlu diisi ulang.
+
+## Cara pakai
+
+1. Pasangkan printer di setelan Bluetooth HP (PIN umum: 0000 atau 1234).
+2. Buka aplikasi, isi data toko.
+3. Isi barang, jumlah, dan harga.
+4. Isi uang dibayar.
+5. Tekan **Pilih printer**, pilih nama printer.
+6. Tekan **Cetak**.
+
+## Build
+
+Butuh JDK 17 dan Android SDK 34.
+
+```bash
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+```
+
+Ubah `local.properties` ke lokasi SDK di komputer Anda.
+
+## Catatan
+
+- Ukuran kertas 58 mm, 32 karakter per baris.
+- Perintah cetak memakai ESC/POS lewat Bluetooth SPP.
+- Aplikasi ini hanya untuk struk toko sendiri, tanpa logo atau merek pihak lain.
