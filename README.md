@@ -22,6 +22,13 @@ Bluetooth 58 mm (misalnya PP8001).
 5. Tekan **Pilih printer**, pilih nama printer.
 6. Tekan **Cetak**.
 
+## Pengaturan dan database
+
+- Tombol **Pengaturan** di kanan atas membuka layar database.
+- **Ekspor database (.db)** menyalin database aplikasi ke file `.db`, lalu membuka dialog share Android untuk membagikan atau menyimpan file.
+- **Impor database (.db)** membuka pemilih file, memeriksa isi file, lalu mengganti data aplikasi. File yang tidak cocok ditolak dan data lama tetap aman.
+- Isi database: data toko, barang, pengaturan printer, dan riwayat cetak. Formatnya database SQLite aplikasi Struk Toko sendiri.
+
 ## Build
 
 Butuh JDK 17 dan Android SDK 34.

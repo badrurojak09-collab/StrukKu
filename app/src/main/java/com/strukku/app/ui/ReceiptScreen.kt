@@ -50,6 +50,11 @@ fun ReceiptScreen(viewModel: ReceiptViewModel) {
     val state by viewModel.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var showPrinters by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    if (showSettings) {
+        SettingsScreen(viewModel = viewModel, onBack = { showSettings = false })
+        return
+    }
     val context = LocalContext.current
     var pendingBluetoothAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -92,7 +97,14 @@ fun ReceiptScreen(viewModel: ReceiptViewModel) {
         ?: state.selectedMac ?: "Belum dipilih"
 
     Scaffold(
-        topBar = { CenterAlignedTopAppBar(title = { Text("Struk Toko") }) },
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text("Struk Toko") },
+                actions = {
+                    TextButton(onClick = { showSettings = true }) { Text("Pengaturan") }
+                }
+            )
+        },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
         Column(
