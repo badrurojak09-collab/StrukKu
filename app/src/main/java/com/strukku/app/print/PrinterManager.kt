@@ -32,15 +32,23 @@ class PrinterManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     suspend fun print(address: String, data: ByteArray): Result<Unit> = withContext(Dispatchers.IO) {
-        val device = adapter?.bondedDevices?.firstOrNull { it.address == address }
-            ?: return@withContext Result.failure(IllegalStateException("Printer tidak ditemukan. Pasangkan dulu di setelan Bluetooth."))
         var socket: BluetoothSocket? = null
         try {
+            val device = adapter?.bondedDevices?.firstOrNull { it.address == address }
+                ?: return@withContext Result.failure(
+                    IllegalStateException("Printer tidak ditemukan. Pasangkan dulu di setelan Bluetooth.")
+                )
+            try {
+                adapter?.cancelDiscovery()
+            } catch (e: SecurityException) {
+                // Tidak bisa membatalkan pencarian. Lanjutkan cetak.
+            }
             val uuid = UUID.fromString(SPP_UUID)
             var s = device.createRfcommSocketToServiceRecord(uuid)
-            adapter?.cancelDiscovery()
             try {
                 s.connect()
+            } catch (e: SecurityException) {
+                throw e
             } catch (first: Exception) {
                 s.close()
                 // Sebagian printer murah memakai kanal 1.
@@ -54,6 +62,12 @@ class PrinterManager(private val context: Context) {
             output.write(data)
             output.flush()
             Result.success(Unit)
+        } catch (e: SecurityException) {
+            Result.failure(
+                SecurityException(
+                    "Izin Bluetooth ditolak. Buka Setelan > Aplikasi > Struk Toko > Izin, lalu izinkan Bluetooth."
+                )
+            )
         } catch (e: Exception) {
             Result.failure(e)
         } finally {

@@ -117,6 +117,8 @@ class ReceiptViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeMessage() = update { it.copy(message = null) }
 
+    fun showMessage(text: String) = update { it.copy(message = text) }
+
     fun previewLines(): List<String> = ReceiptFormatter.format(currentReceipt())
 
     fun printReceipt() {

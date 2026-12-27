@@ -1,5 +1,7 @@
 package com.strukku.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.strukku.app.print.BluetoothPermissions
 import com.strukku.app.print.PrinterDevice
 import com.strukku.app.receipt.Money
 import com.strukku.app.receipt.ReceiptFormatter
@@ -47,6 +50,32 @@ fun ReceiptScreen(viewModel: ReceiptViewModel) {
     val state by viewModel.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var showPrinters by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var pendingBluetoothAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val action = pendingBluetoothAction
+        pendingBluetoothAction = null
+        if (action == null) return@rememberLauncherForActivityResult
+        if (BluetoothPermissions.isGranted(context)) {
+            action()
+        } else {
+            viewModel.showMessage(
+                "Izin Bluetooth ditolak. Buka Setelan > Aplikasi > Struk Toko > Izin, lalu izinkan Bluetooth."
+            )
+        }
+    }
+
+    fun withBluetoothPermission(action: () -> Unit) {
+        if (BluetoothPermissions.isGranted(context)) {
+            action()
+        } else {
+            pendingBluetoothAction = action
+            bluetoothPermissionLauncher.launch(BluetoothPermissions.required())
+        }
+    }
 
     LaunchedEffect(state.message) {
         val msg = state.message
@@ -218,13 +247,17 @@ fun ReceiptScreen(viewModel: ReceiptViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
-                        viewModel.loadPrinters()
-                        showPrinters = true
+                        withBluetoothPermission {
+                            viewModel.loadPrinters()
+                            showPrinters = true
+                        }
                     },
                     modifier = Modifier.weight(1f)
                 ) { Text("Pilih printer") }
                 Button(
-                    onClick = viewModel::printReceipt,
+                    onClick = {
+                        withBluetoothPermission { viewModel.printReceipt() }
+                    },
                     modifier = Modifier.weight(1f)
                 ) { Text("Cetak") }
             }
