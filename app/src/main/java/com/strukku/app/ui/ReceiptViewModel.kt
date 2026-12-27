@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.strukku.app.backup.DbBackup
+import com.strukku.app.backup.ThermerImportSummary
+import com.strukku.app.backup.ThermerImporter
 import com.strukku.app.data.AppDatabase
 import com.strukku.app.data.Produk
 import com.strukku.app.data.Riwayat
@@ -17,6 +19,12 @@ import com.strukku.app.receipt.Money
 import com.strukku.app.receipt.Receipt
 import com.strukku.app.receipt.ReceiptFormatter
 import com.strukku.app.receipt.ReceiptItem
+import com.strukku.app.template.JENIS_GARIS
+import com.strukku.app.template.JENIS_TEKS
+import com.strukku.app.template.RATA_KIRI
+import com.strukku.app.template.Template
+import com.strukku.app.template.TemplateLine
+import com.strukku.app.template.TemplateReceiptBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +54,7 @@ data class ReceiptUiState(
     val items: List<ItemState> = emptyList(),
     val printers: List<PrinterDevice> = emptyList(),
     val selectedMac: String? = null,
+    val templates: List<Template> = emptyList(),
     val message: String? = null
 )
 
@@ -55,6 +64,7 @@ class ReceiptViewModel(app: Application) : AndroidViewModel(app) {
     private val printer = PrinterManager(app)
     private val database = AppDatabase(app)
     private val backup = DbBackup(app, database)
+    private val thermerImporter = ThermerImporter(app, database)
     private var nextItemId = 1
 
     private val _state = MutableStateFlow(
@@ -68,6 +78,10 @@ class ReceiptViewModel(app: Application) : AndroidViewModel(app) {
             items = listOf(ItemState(nextItemId++))
         )
     )
+
+    init {
+        refreshTemplates()
+    }
 
     val state: StateFlow<ReceiptUiState> = _state.asStateFlow()
 
@@ -179,6 +193,155 @@ class ReceiptViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Template ----
+
+    fun refreshTemplates() {
+        val list = try {
+            database.loadTemplates()
+        } catch (e: Exception) {
+            emptyList()
+        }
+        update { it.copy(templates = list) }
+    }
+
+    fun addTemplate(nama: String): Long {
+        val clean = nama.trim().ifEmpty { "Template Baru" }
+        val id = database.insertTemplate(clean, TemplateLine(jenis = JENIS_TEKS, teks = ""))
+        refreshTemplates()
+        return id
+    }
+
+    fun renameTemplate(id: Long, nama: String) {
+        val clean = nama.trim().ifEmpty { "Template Baru" }
+        database.renameTemplate(id, clean)
+        refreshTemplates()
+    }
+
+    fun duplicateTemplate(id: Long) {
+        val source = _state.value.templates.firstOrNull { it.id == id } ?: return
+        database.duplicateTemplate(id, "${source.nama} (salinan)")
+        refreshTemplates()
+    }
+
+    fun deleteTemplate(id: Long) {
+        database.deleteTemplate(id)
+        refreshTemplates()
+    }
+
+    fun setActiveTemplate(id: Long) {
+        database.setActiveTemplate(id)
+        refreshTemplates()
+    }
+
+    fun addTemplateLine(templateId: Long, jenis: Int) {
+        val id = database.insertTemplateLine(
+            templateId,
+            TemplateLine(jenis = jenis, teks = "", rata = RATA_KIRI)
+        )
+        val template = _state.value.templates.firstOrNull { it.id == templateId } ?: return
+        val newLine = TemplateLine(
+            id = id,
+            templateId = templateId,
+            urutan = template.lines.size,
+            jenis = jenis,
+            teks = "",
+            rata = RATA_KIRI
+        )
+        updateTemplate(templateId) { it.copy(lines = it.lines + newLine) }
+    }
+
+    fun updateTemplateLine(templateId: Long, lineId: Long, change: (TemplateLine) -> TemplateLine) {
+        val template = _state.value.templates.firstOrNull { it.id == templateId } ?: return
+        val old = template.lines.firstOrNull { it.id == lineId } ?: return
+        val newLine = change(old)
+        database.updateTemplateLine(newLine)
+        updateTemplate(templateId) { t ->
+            t.copy(lines = t.lines.map { if (it.id == lineId) newLine else it })
+        }
+    }
+
+    fun deleteTemplateLine(templateId: Long, lineId: Long) {
+        database.deleteTemplateLine(lineId)
+        val template = _state.value.templates.firstOrNull { it.id == templateId } ?: return
+        val remaining = template.lines.filterNot { it.id == lineId }
+        database.saveTemplateOrder(templateId, remaining)
+        updateTemplate(templateId) {
+            it.copy(lines = remaining.mapIndexed { index, line -> line.copy(urutan = index) })
+        }
+    }
+
+    fun moveTemplateLine(templateId: Long, lineId: Long, up: Boolean) {
+        val template = _state.value.templates.firstOrNull { it.id == templateId } ?: return
+        val index = template.lines.indexOfFirst { it.id == lineId }
+        if (index < 0) return
+        val target = if (up) index - 1 else index + 1
+        if (target < 0 || target >= template.lines.size) return
+        val reordered = template.lines.toMutableList()
+        val moved = reordered.removeAt(index)
+        reordered.add(target, moved)
+        val updated = reordered.mapIndexed { i, line -> line.copy(urutan = i) }
+        database.saveTemplateOrder(templateId, updated)
+        updateTemplate(templateId) { it.copy(lines = updated) }
+    }
+
+    fun printActiveTemplate() {
+        val snapshot = _state.value
+        val template = snapshot.templates.firstOrNull { it.aktif }
+        if (template == null) {
+            update { it.copy(message = "Pilih atau buat template dulu di menu Template.") }
+            return
+        }
+        val mac = snapshot.selectedMac
+        if (mac == null) {
+            update { it.copy(message = "Pilih printer dulu.") }
+            return
+        }
+        val printLines = TemplateReceiptBuilder.build(template.lines)
+        if (printLines.isEmpty()) {
+            update { it.copy(message = "Template masih kosong. Tambah baris dulu.") }
+            return
+        }
+        val data = EscPos.templateBytes(printLines)
+        viewModelScope.launch {
+            val result = printer.print(mac, data)
+            if (result.isSuccess) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        database.addRiwayat(
+                            Riwayat(
+                                waktu = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US).format(Date()),
+                                noTrans = "-",
+                                kasir = snapshot.cashier.trim(),
+                                total = 0,
+                                bayar = 0,
+                                isi = "Template: ${template.nama}\n" +
+                                    printLines.joinToString("\n") { it.teks }
+                            )
+                        )
+                    } catch (e: Exception) {
+                        // abaikan
+                    }
+                }
+            }
+            update {
+                it.copy(
+                    message = result.fold(
+                        onSuccess = { "Struk dikirim ke printer." },
+                        onFailure = { err -> "Gagal cetak: ${err.message ?: "periksa printer"}" }
+                    )
+                )
+            }
+        }
+    }
+
+    private fun updateTemplate(templateId: Long, change: (Template) -> Template) {
+        update { s ->
+            s.copy(templates = s.templates.map { if (it.id == templateId) change(it) else it })
+        }
+    }
+
+    // ---- Database ----
+
     /** Salin database aplikasi ke file .db di folder cache, siap dibagikan. */
     fun exportDatabase(onResult: (Result<File>) -> Unit) {
         val snapshot = _state.value
@@ -200,6 +363,15 @@ class ReceiptViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = backup.import(uri)
             if (result.isSuccess) reloadFromDatabase()
+            onResult(result)
+        }
+    }
+
+    /** Impor template dari file .db Thermer. Data lama tidak dihapus. */
+    fun importThermer(uri: Uri, onResult: (Result<ThermerImportSummary>) -> Unit) {
+        viewModelScope.launch {
+            val result = thermerImporter.import(uri)
+            if (result.isSuccess) refreshTemplates()
             onResult(result)
         }
     }
@@ -253,6 +425,7 @@ class ReceiptViewModel(app: Application) : AndroidViewModel(app) {
                 items = items
             )
         }
+        refreshTemplates()
     }
 
     private fun syncToDatabase(snapshot: ReceiptUiState, receipt: Receipt? = null) {

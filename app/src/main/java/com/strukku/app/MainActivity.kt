@@ -8,7 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.strukku.app.ui.ReceiptScreen
+import com.strukku.app.ui.AppRoot
 import com.strukku.app.ui.ReceiptViewModel
 
 private val Colors = lightColorScheme(
@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = Colors) {
                 Surface {
                     val vm: ReceiptViewModel = viewModel()
-                    ReceiptScreen(vm)
+                    AppRoot(vm)
                 }
             }
         }

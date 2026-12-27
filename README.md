@@ -22,6 +22,15 @@ Bluetooth 58 mm (misalnya PP8001).
 5. Tekan **Pilih printer**, pilih nama printer.
 6. Tekan **Cetak**.
 
+## Template struk
+
+- Tombol **Template** di kanan atas membuka daftar template.
+- Template bisa dibuat, diganti nama, diduplikat, dihapus, dan dipilih sebagai template aktif.
+- Editor template: tambah/hapus/urutkan baris, isi teks bebas (boleh multi-baris), pilih rata kiri/tengah/kanan, tebal, garis bawah, atau baris garis pemisah. Perubahan langsung tersimpan.
+- **Cetak template aktif** mencetak isi template ke printer. Jumlah cetak tidak dibatasi.
+- Struk cepat lama (nama toko, barang, total) tetap ada di layar utama.
+- Di Pengaturan ada **Impor template Thermer (.db)**. Template Thermer (tabel `savedlist` dan `savedentries`) diubah menjadi template Struk Toko. Baris gambar (type 3) dilewati dan dicatat. Data lama tidak dihapus.
+
 ## Pengaturan dan database
 
 - Tombol **Pengaturan** di kanan atas membuka layar database.

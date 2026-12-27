@@ -15,6 +15,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -57,6 +58,34 @@ fun SettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
         if (uri != null) pendingImport = uri
     }
 
+    val pickThermer = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && !busy) {
+            busy = true
+            viewModel.importThermer(uri) { result ->
+                busy = false
+                result.fold(
+                    onSuccess = { summary ->
+                        val skippedText = if (summary.skippedLines > 0) {
+                            " ${summary.skippedLines} baris gambar/tidak didukung dilewati."
+                        } else {
+                            ""
+                        }
+                        viewModel.showMessage(
+                            "${summary.templateCount} template Thermer diimpor.$skippedText"
+                        )
+                    },
+                    onFailure = { err ->
+                        viewModel.showMessage(
+                            "Gagal impor template: ${err.message ?: "file tidak cocok"}"
+                        )
+                    }
+                )
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -77,7 +106,7 @@ fun SettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
         ) {
             Text("Database aplikasi", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Isi file .db: data toko, barang, pengaturan printer, dan riwayat cetak. " +
+                "Isi file .db: data toko, barang, pengaturan printer, riwayat cetak, dan template struk. " +
                     "File memakai format database aplikasi Struk Toko sendiri.",
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -110,14 +139,32 @@ fun SettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Impor database (.db)") }
 
-            if (busy) {
-                Text("Memproses database...", style = MaterialTheme.typography.bodySmall)
-            }
             Text(
                 "Ekspor membuka dialog share Android untuk membagikan atau menyimpan file. " +
                     "Impor mengganti data aplikasi dengan isi file yang dipilih.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            HorizontalDivider()
+            Text("Template Thermer", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Impor file .db dari aplikasi Thermer. Tiap template Thermer disalin menjadi " +
+                    "template Struk Toko. Baris gambar dilewati. Template dan data lama tetap aman.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            OutlinedButton(
+                onClick = { if (!busy) pickThermer.launch(arrayOf("*/*")) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Impor template Thermer (.db)") }
+
+            if (busy) {
+                Text("Memproses database...", style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                "",
+                modifier = Modifier.padding(bottom = 24.dp)
             )
         }
     }
@@ -129,7 +176,7 @@ fun SettingsScreen(viewModel: ReceiptViewModel, onBack: () -> Unit) {
             title = { Text("Impor database?") },
             text = {
                 Text(
-                    "Data toko, barang, pengaturan printer, dan riwayat cetak sekarang akan diganti " +
+                    "Data toko, barang, pengaturan printer, riwayat cetak, dan template sekarang akan diganti " +
                         "dengan isi file. File yang tidak cocok akan ditolak dan data lama tetap aman."
                 )
             },
